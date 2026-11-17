@@ -419,6 +419,27 @@ function HniaMessageBubble({
         {!isUser && message.evidence && <HniaEvidence evidence={message.evidence} language={language} schoolName={schoolName} onRefresh={onRefreshRead} disabled={disabled} />}
         {message.recovery && <View style={{ marginTop: 12, gap: 8 }}><Text style={{ fontSize: 12, color: '#64748b', lineHeight: 18 }}>{message.recovery.uncertainAction ? hniaText(language, 'Vérifiez le statut avant de relancer une action.', 'Check the action status before retrying.', 'تحقق من حالة العملية قبل إعادة المحاولة.') : hniaText(language, 'Vous pouvez reprendre cette consultation.', 'You can resume this lookup.', 'يمكنكم استئناف التحقق.')}</Text><View style={{ flexDirection: 'row', gap: 16 }}>{(['continue', 'retry'] as const).filter(mode => !message.recovery?.uncertainAction || mode === 'continue').map(mode => <TouchableOpacity key={mode} accessibilityRole="button" disabled={disabled} style={{ paddingVertical: 10 }} onPress={() => onRecover?.(message, mode)}><Text style={{ color: '#235bc8', fontWeight: '600' }}>{message.recovery?.uncertainAction ? hniaText(language, 'Vérifier le statut', 'Check status', 'التحقق من الحالة') : mode === 'continue' ? hniaText(language, 'Continuer', 'Continue', 'متابعة') : hniaText(language, 'Réessayer', 'Try again', 'المحاولة مجدداً')}</Text></TouchableOpacity>)}</View></View>}
 
+        {!isUser && message.followUpSuggestions?.map(suggestion => {
+          if (!suggestion.startsWith('payment-choice:')) return null;
+          try {
+            const [label, command] = JSON.parse(suggestion.slice('payment-choice:'.length));
+            if (typeof label !== 'string' || typeof command !== 'string') return null;
+            return (
+              <TouchableOpacity
+                key={command}
+                accessibilityRole="button"
+                disabled={disabled}
+                onPress={() => onSelectSuggestion(command)}
+                style={{ marginTop: 8, padding: 12, borderRadius: 10, backgroundColor: '#eef5ff' }}
+              >
+                <Text style={{ color: '#235bc8', fontWeight: '600' }}>{label}</Text>
+              </TouchableOpacity>
+            );
+          } catch {
+            return null;
+          }
+        })}
+
         {/* Assistant Footer (Model Tag & Copy Button) */}
         {!isUser && message.content && (
           <View style={styles.assistantFooter}>
