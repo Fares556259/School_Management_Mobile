@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Share } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Share, Image } from 'react-native';
 import { Check, RefreshCw, ChevronDown, ArrowUpRight, Download } from 'lucide-react-native';
+import { BillingReceiptActions } from '../HniaWidgets';
 import { freshnessLabel, hniaText } from '../hniaExperience';
 
 export function HniaEvidence({ evidence, language, schoolName, onRefresh, disabled }: any) {
@@ -30,23 +31,53 @@ export function HniaEvidence({ evidence, language, schoolName, onRefresh, disabl
 
 export function HniaRecordsCard({ data, language, onOpenClass, onNextPage, onEdit, onRead }: any) {
   const [expanded, setExpanded] = useState(false);
+  const studentDetail = ['get_student_profile', 'get_student_billing'].includes(data.kind);
+  const tx = (fr: string, en: string, ar: string) => hniaText(language, fr, en, ar);
   const rows = data.rows || [];
   const shown = expanded ? rows : rows.slice(0, 3);
   const exportRows = () => Share.share({ title: data.title, message: [data.title, `${rows.length}/${data.total} ${hniaText(language, 'affichés', 'loaded', 'معروضة')}`, ...rows.map((row: any) => [row.title, row.subtitle, row.detail].filter(Boolean).join(' · '))].join('\n') });
   return <View style={[s.card, { direction: language === 'ar' ? 'rtl' : 'ltr' }]}>
-    <View style={s.row}><Text style={s.title}>{data.kind === 'get_classes' ? hniaText(language, 'Classes', 'Classes', 'الأقسام') : data.kind === 'get_class_timetable' ? hniaText(language, `Emploi du temps · ${data.className}`, `Timetable · ${data.className}`, `جدول الحصص · ${data.className}`) : data.className ? hniaText(language, `Classe ${data.className}`, `Class ${data.className}`, `القسم ${data.className}`) : data.kind === 'get_payments' ? hniaText(language, 'Paiements des élèves', 'Student payments', 'دفوعات التلاميذ') : data.kind === 'get_expenses' ? hniaText(language, 'Dépenses', 'Expenses', 'المصاريف') : data.kind === 'get_incomes' ? hniaText(language, 'Recettes', 'Income', 'المداخيل') : hniaText(language, 'Élèves', 'Students', 'التلاميذ')}</Text><View style={s.count}><Text style={s.countText}>{data.total}</Text></View></View>
+    <View style={s.row}>{!!data.photoUrl && <Image source={{ uri: data.photoUrl }} style={s.initial} />}<Text style={s.title}>{studentDetail ? data.title : data.kind === 'get_classes' ? hniaText(language, 'Classes', 'Classes', 'الأقسام') : data.kind === 'get_class_timetable' ? hniaText(language, `Emploi du temps · ${data.className}`, `Timetable · ${data.className}`, `جدول الحصص · ${data.className}`) : data.className ? hniaText(language, `Classe ${data.className}`, `Class ${data.className}`, `القسم ${data.className}`) : data.kind === 'get_payments' ? hniaText(language, 'Paiements des élèves', 'Student payments', 'دفوعات التلاميذ') : data.kind === 'get_expenses' ? hniaText(language, 'Dépenses', 'Expenses', 'المصاريف') : data.kind === 'get_incomes' ? hniaText(language, 'Recettes', 'Income', 'المداخيل') : hniaText(language, 'Élèves', 'Students', 'التلاميذ')}</Text><View style={s.count}><Text style={s.countText}>{data.total}</Text></View></View>
+    {(data.createPrompt || data.editPrompt || data.readPrompt || data.paymentPrompt || data.deletePrompt) && <View style={s.actions}>
+      {(data.createPrompt || data.editPrompt) && onEdit && <TouchableOpacity accessibilityRole="button" onPress={() => onEdit(data.createPrompt || data.editPrompt)} style={s.refresh}>
+        <Text style={s.link}>{data.createPrompt ? tx('Ajouter un élève', 'Add a student', 'إضافة تلميذ') : tx('Modifier la fiche', 'Edit profile', 'تعديل الملف')}</Text>
+      </TouchableOpacity>}
+      {data.readPrompt && onRead && <TouchableOpacity accessibilityRole="button" onPress={() => onRead(data.readPrompt)} style={s.refresh}><Text style={s.link}>{tx('Voir les paiements', 'View payments', 'عرض الدفعات')}</Text></TouchableOpacity>}
+      {data.paymentPrompt && onRead && <TouchableOpacity accessibilityRole="button" onPress={() => onRead(data.paymentPrompt)} style={s.refresh}><Text style={s.link}>{tx('Encaisser', 'Record payment', 'تسجيل دفعة')}</Text></TouchableOpacity>}
+      {data.deletePrompt && onEdit && <TouchableOpacity accessibilityRole="button" onPress={() => onEdit(data.deletePrompt)} style={s.refresh}><Text style={[s.link, { color: '#b42318' }]}>{tx('Préparer la suppression', 'Prepare deletion', 'إعداد الحذف')}</Text></TouchableOpacity>}
+    </View>}
+    {data.periodKey && onRead && <View style={s.actions}>
+      <Text style={s.meta}>{data.periodKey}</Text>
+      {[
+        ['PAID', 'payés', tx('Payés', 'Paid', 'مدفوع')],
+        ['PARTIAL', 'partiels', tx('Partiels', 'Partial', 'جزئي')],
+        ['UNPAID', 'non payés', tx('Non payés', 'Unpaid', 'غير مدفوع')],
+      ].map(([status, filter, label]) => <TouchableOpacity key={status} accessibilityRole="button"
+        accessibilityState={{ selected: data.paymentFilter === status }} style={s.refresh}
+        onPress={() => onRead(`Élèves ${filter} ${data.periodKey}${data.className ? ` classe ${data.className}` : ''}`)}>
+        <Text style={data.paymentFilter === status ? s.name : s.link}>{label}</Text>
+      </TouchableOpacity>)}
+    </View>}
     {data.hasMore && <Text style={s.meta}>{rows.length} / {data.total} {hniaText(language, 'chargés', 'loaded', 'محمّلة')}</Text>}
     {shown.map((row: any, index: number) => <View key={row.key || index} style={s.person}><View style={s.initial}><Text style={s.initialText}>{row.title?.charAt(0)}</Text></View><View style={{ flex: 1 }}><Text style={s.name}>{row.title}</Text><Text style={s.meta}>{row.subtitle}</Text>{row.detail && <Text style={s.meta}>{row.detail}</Text>}
-      {(row.readPrompt || row.rosterPrompt || row.editPrompt) && <View style={s.actions}>
-        {row.readPrompt && onRead && <TouchableOpacity accessibilityRole="button" style={s.refresh} onPress={() => onRead(row.readPrompt)}><Text style={s.link}>{hniaText(language, 'Emploi du temps', 'Timetable', 'جدول الحصص')}</Text></TouchableOpacity>}
+      {(row.readPrompt || row.rosterPrompt || row.editPrompt || row.paymentPrompt) && <View style={s.actions}>
+        {row.readPrompt && onRead && <TouchableOpacity accessibilityRole="button" style={s.refresh} onPress={() => onRead(row.readPrompt)}><Text style={s.link}>{data.kind === 'get_students' ? tx('Voir la fiche', 'View profile', 'عرض الملف') : tx('Emploi du temps', 'Timetable', 'جدول الحصص')}</Text></TouchableOpacity>}
         {row.rosterPrompt && onRead && <TouchableOpacity accessibilityRole="button" style={s.refresh} onPress={() => onRead(row.rosterPrompt)}><Text style={s.link}>{hniaText(language, 'Élèves', 'Students', 'التلاميذ')}</Text></TouchableOpacity>}
+        {row.paymentPrompt && onRead && <TouchableOpacity accessibilityRole="button" style={s.refresh} onPress={() => onRead(row.paymentPrompt)}><Text style={s.link}>{tx('Encaisser', 'Record payment', 'تسجيل دفعة')}</Text></TouchableOpacity>}
         {row.editPrompt && onEdit && <TouchableOpacity accessibilityRole="button" style={s.refresh} onPress={() => onEdit(row.editPrompt)}><Text style={s.link}>{hniaText(language, 'Modifier', 'Edit', 'تعديل')}</Text></TouchableOpacity>}
       </View>}
+      {row.receiptId && <BillingReceiptActions
+        id={row.receiptId} locale={language || 'fr'}
+        label={tx('Télécharger le reçu', 'Download receipt', 'تنزيل الوصل')}
+        cashbookLabel={tx('Écritures de caisse', 'Cashbook entries', 'قيود الصندوق')}
+        errorMessage={tx('Reçu indisponible.', 'Receipt unavailable.', 'الوصل غير متاح.')}
+        cashbookError={tx('Écritures indisponibles.', 'Cashbook entries unavailable.', 'القيود غير متاحة.')}
+      />}
     </View>{row.amount !== undefined && <Text style={s.name}>{row.amount}{typeof row.amount === 'number' ? ' DT' : ''}</Text>}</View>)}
     {!rows.length && <Text style={s.meta}>{hniaText(language, 'Aucun résultat pour ce filtre.', 'No records match this filter.', 'لا توجد نتائج مطابقة لهذا البحث.')}</Text>}
     {rows.length > 3 && <TouchableOpacity accessibilityRole="button" style={s.expand} onPress={() => setExpanded(!expanded)}><Text style={s.link}>{expanded ? hniaText(language, 'Réduire', 'Show less', 'عرض أقل') : hniaText(language, `Voir les ${rows.length - 3} autres`, `Show remaining ${rows.length - 3}`, `عرض البقية (${rows.length - 3})`)}</Text><ChevronDown size={14} color="#235bc8" /></TouchableOpacity>}
     {data.hasMore && <TouchableOpacity accessibilityRole="button" style={s.expand} onPress={onNextPage}><Text style={s.link}>{hniaText(language, 'Charger la page suivante', 'Load next page', 'تحميل الصفحة التالية')}</Text></TouchableOpacity>}
-    <View style={s.actions}>{data.className && onOpenClass && <TouchableOpacity accessibilityRole="button" onPress={onOpenClass} style={s.refresh}><Text style={s.link}>{hniaText(language, 'Ouvrir la classe', 'Open class', 'فتح القسم')}</Text><ArrowUpRight size={14} color="#235bc8" /></TouchableOpacity>}<TouchableOpacity accessibilityRole="button" onPress={exportRows} style={s.refresh}><Download size={13} color="#235bc8" /><Text style={s.link}>{hniaText(language, 'Exporter la liste affichée', 'Export displayed list', 'تصدير القائمة المعروضة')}</Text></TouchableOpacity></View>
+    <View style={s.actions}>{data.className && onOpenClass && <TouchableOpacity accessibilityRole="button" onPress={onOpenClass} style={s.refresh}><Text style={s.link}>{hniaText(language, 'Ouvrir la classe', 'Open class', 'فتح القسم')}</Text><ArrowUpRight size={14} color="#235bc8" /></TouchableOpacity>}{!studentDetail && <TouchableOpacity accessibilityRole="button" onPress={exportRows} style={s.refresh}><Download size={13} color="#235bc8" /><Text style={s.link}>{hniaText(language, 'Exporter la liste affichée', 'Export displayed list', 'تصدير القائمة المعروضة')}</Text></TouchableOpacity>}</View>
   </View>;
 }
 

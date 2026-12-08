@@ -1493,7 +1493,7 @@ export function tryParseActionCardWidget(
 // 4. ActionCardWidget (SnapSchool-Native Interactive Action Execution Card)
 // ============================================================================
 
-function BillingReceiptActions({ id, label, cashbookLabel, errorMessage, cashbookError, locale }: {
+export function BillingReceiptActions({ id, label, cashbookLabel, errorMessage, cashbookError, locale }: {
   id: string; label: string; cashbookLabel: string; errorMessage: string; cashbookError: string; locale: string;
 }) {
   const [loading, setLoading] = useState(false);
