@@ -78,6 +78,11 @@ export interface ActionCardData {
 }
 
 export interface FinanceSummaryData {
+  periodKey?: string;
+  trend?: { month: string; income: number; expense: number; net: number }[];
+  collectionRate?: number | null;
+  incomeCategories?: { category: string; amount: number }[];
+  expenseCategories?: { category: string; amount: number }[];
   period: string;
   totalRevenue: number;
   totalExpenses: number;
@@ -2234,13 +2239,16 @@ export function ActionCardWidget({
 export function FinanceSummaryWidget({
   data,
   onViewCaisse,
+  onOpenLedger,
   language = 'fr',
 }: {
   data: FinanceSummaryData;
   onViewCaisse?: () => void;
+  onOpenLedger?: (prompt: string) => void;
   language?: string;
 }) {
   const tx = (fr: string, en: string, ar: string) => hniaText(language, fr, en, ar);
+  const [showTrend, setShowTrend] = useState(false);
   const isPositive = (data.trendPercent ?? 0) >= 0;
 
   return (
@@ -2292,6 +2300,52 @@ export function FinanceSummaryWidget({
           <Text style={financeStyles.statValNet}>{data.netProfit >= 0 ? '+' : ''}{data.netProfit.toLocaleString('fr-FR')} DT</Text>
         </View>
       </View>
+
+      {data.collectionRate != null && <Text style={financeStyles.heroSubtitle}>
+        {tx('Taux de recouvrement', 'Tuition collection rate', 'نسبة الاستخلاص')} · {data.collectionRate.toLocaleString(language)} %
+      </Text>}
+      {[
+        { title: tx('Répartition des revenus', 'Income breakdown', 'توزيع المداخيل'), rows: data.incomeCategories },
+        { title: tx('Répartition des dépenses', 'Expense breakdown', 'توزيع المصاريف'), rows: data.expenseCategories },
+      ].map(section => section.rows?.length ? (
+        <View key={section.title} style={{ paddingHorizontal: 16, paddingVertical: 8, gap: 6 }}>
+          <Text style={financeStyles.headerTitle}>{section.title}</Text>
+          {section.rows.map(row => (
+            <View key={row.category} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+              <Text style={[financeStyles.statLabel, { flex: 1 }]}>{row.category}</Text>
+              <Text style={financeStyles.statValNet}>{row.amount.toLocaleString(language)} DT</Text>
+            </View>
+          ))}
+        </View>
+      ) : null)}
+
+      {!!data.trend?.length && (
+        <View style={{ paddingHorizontal: 16, paddingVertical: 8, gap: 6 }}>
+          <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: showTrend }} onPress={() => setShowTrend(value => !value)}>
+            <Text style={financeStyles.headerTitle}>{tx('Évolution sur 12 mois', '12-month trend', 'التطور خلال 12 شهرًا')}</Text>
+          </TouchableOpacity>
+          {showTrend && <>
+            <View style={{ flexDirection: 'row' }}>
+              {[tx('Mois','Month','الشهر'), tx('Recettes','Income','المداخيل'), tx('Dépenses','Expenses','المصاريف'), tx('Net','Net','الصافي')].map(label =>
+                <Text key={label} style={[financeStyles.statLabel, { flex: 1 }]}>{label}</Text>)}
+            </View>
+            {data.trend.map(row => <View key={row.month} style={{ flexDirection: 'row' }}>
+              <Text style={[financeStyles.statLabel, { flex: 1 }]}>{row.month}</Text>
+              {[row.income, row.expense, row.net].map((amount, index) =>
+                <Text key={index} style={[financeStyles.statLabel, { flex: 1 }]}>{amount.toLocaleString(language)}</Text>)}
+            </View>)}
+          </>}
+        </View>
+      )}
+
+      {onOpenLedger && <View style={{ paddingHorizontal: 16, gap: 8 }}>
+        <TouchableOpacity accessibilityRole="button" onPress={() => onOpenLedger(['Recettes à modifier', data.periodKey].filter(Boolean).join(' '))} style={financeStyles.ctaBtn}>
+          <Text style={financeStyles.ctaBtnText}>{tx('Consulter les recettes', 'View income entries', 'عرض المداخيل')}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" onPress={() => onOpenLedger(['Dépenses à modifier', data.periodKey].filter(Boolean).join(' '))} style={financeStyles.ctaBtn}>
+          <Text style={financeStyles.ctaBtnText}>{tx('Consulter les dépenses', 'View expense entries', 'عرض المصاريف')}</Text>
+        </TouchableOpacity>
+      </View>}
 
       {/* Footer / CTA */}
       {onViewCaisse && (

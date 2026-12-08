@@ -71,6 +71,7 @@ interface HniaMessageBubbleProps {
   isActionExecuting: boolean;
   executingToolId?: string | null;
   onSelectSuggestion: (text: string) => void;
+  onDraftEdit?: (text: string) => void;
   onNavigateToCaisse?: () => void;
   language?: string;
   schoolName?: string;
@@ -92,6 +93,7 @@ function HniaMessageBubble({
   isActionExecuting,
   executingToolId,
   onSelectSuggestion,
+  onDraftEdit,
   onNavigateToCaisse,
   language = 'fr', schoolName, onRefreshRead, onNextReadPage, onOpenClass, onRecover, disabled,
 }: HniaMessageBubbleProps) {
@@ -381,7 +383,7 @@ function HniaMessageBubble({
           </View>
         ) : null}
 
-        {recordsData && <HniaRecordsCard data={recordsData} language={language} onOpenClass={recordsData.classId && onOpenClass ? () => onOpenClass(String(recordsData.classId)) : undefined} onNextPage={() => onNextReadPage?.(message.evidence?.toolCallId)} />}
+        {recordsData && <HniaRecordsCard onEdit={disabled ? undefined : onDraftEdit} onRead={disabled ? undefined : onSelectSuggestion} data={recordsData} language={language} onOpenClass={recordsData.classId && onOpenClass ? () => onOpenClass(String(recordsData.classId)) : undefined} onNextPage={() => onNextReadPage?.(message.evidence?.toolCallId)} />}
 
         {/* Interactive Visual Widgets (when provided) */}
         {caisseData && (
@@ -404,7 +406,7 @@ function HniaMessageBubble({
         )}
 
         {receiptData && <PdfReceiptWidget data={receiptData} />}
-        {financeData && <FinanceSummaryWidget language={language} data={financeData} onViewCaisse={onNavigateToCaisse} />}
+        {financeData && <FinanceSummaryWidget onOpenLedger={disabled ? undefined : onSelectSuggestion} language={language} data={financeData} onViewCaisse={onNavigateToCaisse} />}
         {studentData && <StudentProfileWidget student={studentData} />}
         {attendanceData && (
           <AttendanceSummaryWidget

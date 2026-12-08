@@ -1544,6 +1544,7 @@ function HniaChatForAccount({ userId }: { userId: string }) {
                           : item.pendingConfirmation?.toolCallId === confirmingToolId)
                     )
                   }
+                  onDraftEdit={(prompt) => setInputText(current => current.trim() ? current : prompt)}
                   onSelectSuggestion={(sug) => handleSendMessage(sug)}
                   onPrepareExpenseReversal={(expenseId) => handleSendMessage(tx('Préparer l’annulation de cette dépense', 'Prepare cancellation of this expense', 'إعداد إلغاء هذا المصروف'), undefined, undefined, undefined, expenseId)}
                   onNavigateToCaisse={() => navigation.navigate('Caisse')}
