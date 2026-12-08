@@ -7,7 +7,7 @@ import { useAppStore } from '../../../store/useAppStore';
 import { useLanguage } from '../../../context/LanguageContext';
 import { contextualPrompts, freshnessLabel, hniaText } from '../hniaExperience';
 
-export default function HniaEmptyState({ onSelectPrompt, onOpenAttachmentSheet, schoolName = 'SnapSchool', chatLanguage }: { onSelectPrompt: (prompt: string) => void; onOpenAttachmentSheet: () => void; schoolName?: string; chatLanguage?: string }) {
+export default function HniaEmptyState({ onSelectPrompt, onOpenAttachmentSheet, schoolName = 'SnapSchool', chatLanguage, onPreparePayment }: { onSelectPrompt: (prompt: string) => void; onOpenAttachmentSheet: () => void; schoolName?: string; chatLanguage?: string; onPreparePayment?: () => void }) {
   const globalLanguage = useLanguage().language;
   const language = chatLanguage || globalLanguage;
   const userId = useAppStore(s => s.userId);
@@ -33,6 +33,12 @@ export default function HniaEmptyState({ onSelectPrompt, onOpenAttachmentSheet, 
       <Text style={s.meta}>{isError ? tx('Données indisponibles. Réessayez.', 'Could not verify the briefing. Try again.', 'تعذّر التحقق. يرجى المحاولة مجدداً.') : data?.fetchedAt ? freshnessLabel(data.fetchedAt, language) : tx('Consultation des chiffres…', 'Checking school figures…', 'جارٍ مراجعة الأرقام…')}{metrics ? ' · ' + tx('Impayés du mois en cours', 'Unpaid fees: current month', 'مستحقات الشهر الحالي') : ''}</Text>
     </View>
     {metrics && <View style={s.attention}><View style={s.headingRow}><View style={s.dot} /><Text style={s.heading}>{tx('À votre attention', 'Needs your attention', 'يتطلب متابعتكم')}</Text></View><Text style={s.attentionText}>{metrics.parentRequests > 0 ? tx(metrics.parentRequests + ' demandes attendent votre décision.', metrics.parentRequests + ' requests need your decision.', metrics.parentRequests + ' طلبات بانتظار قراركم.') : metrics.unpaidStudents > 0 ? tx(metrics.unpaidStudents + ' élèves ont un solde à régler ce mois-ci.', metrics.unpaidStudents + ' students have an outstanding balance this month.', metrics.unpaidStudents + ' تلاميذ لديهم مستحقات هذا الشهر.') : tx('Aucune demande parent ni scolarité en attente.', 'No pending parent requests or unpaid fees.', 'لا توجد طلبات أولياء أو مستحقات معلّقة.')}</Text></View>}
+    {onPreparePayment && (
+      <TouchableOpacity accessibilityRole="button" onPress={onPreparePayment} style={s.suggestion}>
+        <Text style={s.suggestionText}>{tx('Préparer un encaissement', 'Prepare a payment', 'تحضير دفعة')}</Text>
+        <ArrowUpRight size={17} color="#8a9db3" />
+      </TouchableOpacity>
+    )}
     <Text style={s.section}>{tx('POUR COMMENCER', 'START HERE', 'للبدء')}</Text>
     {contextualPrompts(language).map(item => <TouchableOpacity accessibilityRole="button" key={item.id} onPress={() => onSelectPrompt(item.prompt)} style={s.suggestion}><Text style={s.suggestionText}>{item.label}</Text><ArrowUpRight size={17} color="#8a9db3" /></TouchableOpacity>)}
     <TouchableOpacity accessibilityRole="button" onPress={onOpenAttachmentSheet} style={s.camera}><Camera size={16} color="#657d97" /><Text style={s.meta}>{tx('Photographier un reçu', 'Photograph a receipt', 'صوّر وصل')}</Text></TouchableOpacity>

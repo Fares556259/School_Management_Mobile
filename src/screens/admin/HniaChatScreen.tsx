@@ -32,6 +32,7 @@ import {
   Search,
   Languages,
   ChevronDown,
+  CalendarDays,
 } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
@@ -158,6 +159,7 @@ function HniaChatForAccount({ userId }: { userId: string }) {
     );
   };
   const [menuVisible, setMenuVisible] = useState(false);
+  const [showToday, setShowToday] = useState(false);
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [searchResults, setSearchResults] = useState<ChatMessage[] | null>(null);
@@ -1035,6 +1037,7 @@ function HniaChatForAccount({ userId }: { userId: string }) {
       return;
     }
     setVoiceReview(false);
+    setShowToday(false);
 
     const userMsgId = `user_${Date.now()}`;
     const userMsg: ChatMessage = {
@@ -1445,6 +1448,17 @@ function HniaChatForAccount({ userId }: { userId: string }) {
           </View>
         </View>
 
+        {messages.length > 0 && (
+          <TouchableOpacity
+            style={styles.newChatBtn}
+            onPress={() => { Keyboard.dismiss(); setSearchVisible(false); setShowToday(current => !current); }}
+            accessibilityRole="button"
+            accessibilityLabel={showToday ? tx('Retour à la conversation', 'Back to conversation', 'العودة للمحادثة') : tx('Aujourd’hui avec Hnia', 'Today in Hnia', 'اليوم مع هنية')}
+            accessibilityState={{ selected: showToday }}
+          >
+            {showToday ? <X size={22} color="#506a87" /> : <CalendarDays size={22} color="#506a87" />}
+          </TouchableOpacity>
+        )}
         <TouchableOpacity
           style={styles.newChatBtn}
           onPress={() => setMenuVisible(true)}
@@ -1458,7 +1472,7 @@ function HniaChatForAccount({ userId }: { userId: string }) {
       </View>
 
       {searchVisible && <View style={{ paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#f7f9fc' }}><Search size={16} color="#6983a0" /><TextInput accessibilityLabel={tx('Rechercher dans la conversation', 'Search conversation', 'لوّج في المحادثة')} value={searchText} onChangeText={setSearchText} placeholder={tx('Rechercher dans cette conversation…', 'Search this conversation…', 'لوّج في المحادثة…')} style={{ flex: 1, minHeight: 38, color: '#25415f' }} autoFocus /><Text style={{ fontSize: 11, color: '#6b839d' }}>{displayedMessages.length}</Text><TouchableOpacity accessibilityRole="button" onPress={() => { setSearchVisible(false); setSearchText(''); }}><X size={18} color="#6b839d" /></TouchableOpacity></View>}
-      {visibleDate && messages.length > 0 && !searchVisible && <View style={{ paddingVertical: 4, alignItems: 'center', backgroundColor: '#f7f9fc' }}><Text style={{ fontSize: 10, color: '#8496aa' }}>{dateLabel(visibleDate)}</Text></View>}
+      {visibleDate && messages.length > 0 && !showToday && !searchVisible && <View style={{ paddingVertical: 4, alignItems: 'center', backgroundColor: '#f7f9fc' }}><Text style={{ fontSize: 10, color: '#8496aa' }}>{dateLabel(visibleDate)}</Text></View>}
       <Reanimated.View
         style={[
           { flex: 1 },
@@ -1467,13 +1481,17 @@ function HniaChatForAccount({ userId }: { userId: string }) {
       >
         <View style={{ flex: 1 }}>
           {/* Main Area */}
-          {messages.length === 0 ? (
-            /* Welcome / Empty State */
+          {(showToday || messages.length === 0) ? (
+            /* Daily briefing */
             <HniaEmptyState
               schoolName={schoolName}
               chatLanguage={language}
               onSelectPrompt={(prompt) => handleSendMessage(prompt)}
               onOpenAttachmentSheet={handleTakePhoto}
+              onPreparePayment={isLoading || inputText.trim() || stagedImage || stagedAudio ? undefined : () => {
+                setInputText(tx('Prépare un encaissement pour ', 'Prepare a payment for ', 'حضّر تسجيل دفعة للتلميذ '));
+                setShowToday(false);
+              }}
             />
           ) : (
             /* Message List */

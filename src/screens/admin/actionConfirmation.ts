@@ -27,6 +27,7 @@ export function applyActionDecision<T extends { pendingConfirmation?: any; widge
       ...card, status: result.actionStatus,
       arguments: card.arguments,
       reference: result.actionResult?.reference,
+      receiptId: result.actionResult?.receiptId ?? card.receiptId,
       // Terminal cards render trusted structured fields. Do not expose the
       // tool's Markdown result body as receipt copy.
       resultMessage: undefined,

@@ -1284,6 +1284,10 @@ export const adminService = {
     return apiFetch(`/api/mobile/admin/caisse${query}`);
   },
 
+  fetchBillingReceiptEntries: (id: string) => apiFetch(`/api/mobile/admin/billing-receipt/${encodeURIComponent(id)}?view=cashbook`),
+
+  fetchBillingReceipt: (id: string) => apiFetch(`/api/mobile/admin/billing-receipt/${encodeURIComponent(id)}`),
+
   fetchCaissePdf: async (date?: string) => {
     const params = date ? `?date=${encodeURIComponent(date)}` : '';
     return apiFetch(`/api/mobile/admin/caisse/pdf${params}`);

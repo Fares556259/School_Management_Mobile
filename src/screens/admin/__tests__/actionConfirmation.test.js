@@ -34,3 +34,9 @@ it.each(['EXECUTED', 'REJECTED', 'EXECUTING', 'FAILED', 'EXPIRED'])('uses server
   expect(next[0].pendingConfirmation[1]).toEqual(other);
   expect(messages[0].pendingConfirmation[0].status).toBe('PENDING');
 });
+
+it('keeps the exact receipt ID from the confirmed payment on the terminal card', () => {
+  const messages = [{ pendingConfirmation: { toolCallId: 'payment', status: 'PENDING' } }];
+  const result = { actionStatus: 'EXECUTED', actionResult: { receiptId: 'receipt-exact' } };
+  expect(applyActionDecision(messages, 'payment', result)[0].pendingConfirmation.receiptId).toBe('receipt-exact');
+});

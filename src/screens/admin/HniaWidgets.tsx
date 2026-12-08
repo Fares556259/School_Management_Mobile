@@ -71,6 +71,7 @@ export interface ActionCardData {
   reference?: string;
   resultMessage?: string;
   completedAt?: string;
+  receiptId?: string;
   undoExpenseId?: number;
   arguments?: Record<string, any>;
   paymentReview?: HniaPaymentReview;
@@ -1487,6 +1488,61 @@ export function tryParseActionCardWidget(
 // 4. ActionCardWidget (SnapSchool-Native Interactive Action Execution Card)
 // ============================================================================
 
+function BillingReceiptActions({ id, label, cashbookLabel, errorMessage, cashbookError, locale }: {
+  id: string; label: string; cashbookLabel: string; errorMessage: string; cashbookError: string; locale: string;
+}) {
+  const [loading, setLoading] = useState(false);
+
+  const download = async () => {
+    setLoading(true);
+    try {
+      const { pdfBase64 } = await adminService.fetchBillingReceipt(id);
+      if (!pdfBase64) throw new Error(errorMessage);
+      const filename = `Recu-${id.slice(-10).toUpperCase()}.pdf`;
+      const uri = `${FileSystem.documentDirectory}${filename}`;
+      await FileSystem.writeAsStringAsync(uri, pdfBase64, { encoding: FileSystem.EncodingType.Base64 });
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
+      } else {
+        Alert.alert(label, filename);
+      }
+    } catch {
+      Alert.alert(errorMessage);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const showCashbook = async () => {
+    setLoading(true);
+    try {
+      const { entries } = await adminService.fetchBillingReceiptEntries(id);
+      const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'TND' });
+      const date = new Intl.DateTimeFormat(locale, { timeZone: 'Africa/Tunis', dateStyle: 'medium' });
+      const lines = entries.map((entry: { title: string; amount: number; date: string }) =>
+        `${date.format(new Date(entry.date))} · ${entry.title} · ${money.format(entry.amount)}`);
+      Alert.alert(cashbookLabel, lines.join('\n\n'));
+    } catch {
+      Alert.alert(cashbookError);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <>
+      <TouchableOpacity accessibilityRole="button" accessibilityState={{ busy: loading }} disabled={loading} onPress={download} style={actionStyles.undoButton}>
+        <Text style={actionStyles.undoButtonText}>{label}</Text>
+        {loading ? <ActivityIndicator size="small" /> : <ArrowRight size={14} color="#47698e" />}
+      </TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" disabled={loading} onPress={showCashbook} style={actionStyles.undoButton}>
+        <Text style={actionStyles.undoButtonText}>{cashbookLabel}</Text>
+        <ArrowRight size={14} color="#47698e" />
+      </TouchableOpacity>
+    </>
+  );
+}
+
 export function ActionCardWidget({
   card: rawCard,
   onConfirm,
@@ -1755,6 +1811,14 @@ export function ActionCardWidget({
             ))}
           </View>
         )}
+        {card.receiptId && <BillingReceiptActions
+          id={card.receiptId}
+          label={tx('Télécharger le reçu', 'Download receipt', 'تنزيل الوصل')}
+          cashbookLabel={tx('Voir les écritures de caisse', 'View cashbook entries', 'عرض قيود الصندوق')}
+          cashbookError={tx('Écritures de caisse indisponibles.', 'Cashbook entries unavailable.', 'قيود الصندوق غير متاحة.')}
+          locale={tx('fr-TN', 'en-GB', 'ar-TN')}
+          errorMessage={tx('Reçu indisponible. Réessayez.', 'Receipt unavailable. Try again.', 'الوصل غير متاح. حاول مجدداً.')}
+        />}
         {Number.isInteger(card.undoExpenseId) && onRequestUndo && (
           <TouchableOpacity accessibilityRole="button" onPress={() => onRequestUndo(card.undoExpenseId!)} style={actionStyles.undoButton}>
             <Text style={actionStyles.undoButtonText}>{tx('Préparer l’annulation', 'Prepare reversal', 'إعداد الإلغاء')}</Text>
