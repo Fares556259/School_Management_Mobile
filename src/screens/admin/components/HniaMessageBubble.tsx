@@ -355,7 +355,7 @@ function HniaMessageBubble({
           /* Native Action Card Rendering */
           <View style={{ width: '100%' }}>
             <Text style={{ fontSize: 11, color: '#69819b', marginBottom: 8 }}>{schoolName}</Text>
-            {message.content &&
+            {actionCards.some(card => card.status === 'PENDING' || card.status == null) && message.content &&
               !message.content.includes('❓') &&
               !/^veuillez vérifier et confirmer/i.test(message.content.trim()) && (
                 <View style={{ marginBottom: 8 }}>
