@@ -71,6 +71,7 @@ interface HniaMessageBubbleProps {
   isActionExecuting: boolean;
   executingToolId?: string | null;
   onSelectSuggestion: (text: string) => void;
+  onSelectStudent?: (readId: string, studentId: string, task: 'profile' | 'payment') => void;
   onDraftEdit?: (text: string) => void;
   onNavigateToCaisse?: () => void;
   language?: string;
@@ -94,6 +95,7 @@ function HniaMessageBubble({
   executingToolId,
   onSelectSuggestion,
   onDraftEdit,
+  onSelectStudent,
   onNavigateToCaisse,
   language = 'fr', schoolName, onRefreshRead, onNextReadPage, onOpenClass, onRecover, disabled,
 }: HniaMessageBubbleProps) {
@@ -383,7 +385,8 @@ function HniaMessageBubble({
           </View>
         ) : null}
 
-        {recordsData && <HniaRecordsCard onEdit={disabled ? undefined : onDraftEdit} onRead={disabled ? undefined : onSelectSuggestion} data={recordsData} language={language} onOpenClass={recordsData.classId && onOpenClass ? () => onOpenClass(String(recordsData.classId)) : undefined} onNextPage={() => onNextReadPage?.(message.evidence?.toolCallId)} />}
+        {recordsData && <HniaRecordsCard onSelectStudent={!disabled && onSelectStudent && message.evidence?.toolCallId
+          ? (studentId: string, task: 'profile' | 'payment') => onSelectStudent(message.evidence!.toolCallId!, studentId, task) : undefined} onEdit={disabled ? undefined : onDraftEdit} onRead={disabled ? undefined : onSelectSuggestion} data={recordsData} language={language} onOpenClass={recordsData.classId && onOpenClass ? () => onOpenClass(String(recordsData.classId)) : undefined} onNextPage={() => onNextReadPage?.(message.evidence?.toolCallId)} />}
 
         {/* Interactive Visual Widgets (when provided) */}
         {caisseData && (

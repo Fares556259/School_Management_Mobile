@@ -29,7 +29,7 @@ export function HniaEvidence({ evidence, language, schoolName, onRefresh, disabl
   </View>;
 }
 
-export function HniaRecordsCard({ data, language, onOpenClass, onNextPage, onEdit, onRead }: any) {
+export function HniaRecordsCard({ data, language, onOpenClass, onNextPage, onEdit, onRead, onSelectStudent }: any) {
   const [expanded, setExpanded] = useState(false);
   const studentDetail = ['get_student_profile', 'get_student_billing'].includes(data.kind);
   const tx = (fr: string, en: string, ar: string) => hniaText(language, fr, en, ar);
@@ -62,9 +62,9 @@ export function HniaRecordsCard({ data, language, onOpenClass, onNextPage, onEdi
     {data.hasMore && <Text style={s.meta}>{rows.length} / {data.total} {hniaText(language, 'chargés', 'loaded', 'محمّلة')}</Text>}
     {shown.map((row: any, index: number) => <View key={row.key || index} style={s.person}><View style={s.initial}><Text style={s.initialText}>{row.title?.charAt(0)}</Text></View><View style={{ flex: 1 }}><Text style={s.name}>{row.title}</Text><Text style={s.meta}>{row.subtitle}</Text>{row.detail && <Text style={s.meta}>{row.detail}</Text>}
       {(row.readPrompt || row.rosterPrompt || row.editPrompt || row.paymentPrompt) && <View style={s.actions}>
-        {row.readPrompt && onRead && <TouchableOpacity accessibilityRole="button" style={s.refresh} onPress={() => onRead(row.readPrompt)}><Text style={s.link}>{data.kind === 'get_students' ? tx('Voir la fiche', 'View profile', 'عرض الملف') : tx('Emploi du temps', 'Timetable', 'جدول الحصص')}</Text></TouchableOpacity>}
+        {row.readPrompt && onRead && <TouchableOpacity testID={row.studentId ? "hnia-open-student-profile" : undefined} accessibilityRole="button" style={s.refresh} onPress={() => row.studentId && onSelectStudent ? onSelectStudent(row.studentId, "profile") : onRead(row.readPrompt)}><Text style={s.link}>{data.kind === 'get_students' ? tx('Voir la fiche', 'View profile', 'عرض الملف') : tx('Emploi du temps', 'Timetable', 'جدول الحصص')}</Text></TouchableOpacity>}
         {row.rosterPrompt && onRead && <TouchableOpacity accessibilityRole="button" style={s.refresh} onPress={() => onRead(row.rosterPrompt)}><Text style={s.link}>{hniaText(language, 'Élèves', 'Students', 'التلاميذ')}</Text></TouchableOpacity>}
-        {row.paymentPrompt && onRead && <TouchableOpacity accessibilityRole="button" style={s.refresh} onPress={() => onRead(row.paymentPrompt)}><Text style={s.link}>{tx('Encaisser', 'Record payment', 'تسجيل دفعة')}</Text></TouchableOpacity>}
+        {row.paymentPrompt && onRead && <TouchableOpacity accessibilityRole="button" style={s.refresh} onPress={() => row.studentId && onSelectStudent ? onSelectStudent(row.studentId, "payment") : onRead(row.paymentPrompt)}><Text style={s.link}>{tx('Encaisser', 'Record payment', 'تسجيل دفعة')}</Text></TouchableOpacity>}
         {row.editPrompt && onEdit && <TouchableOpacity accessibilityRole="button" style={s.refresh} onPress={() => onEdit(row.editPrompt)}><Text style={s.link}>{hniaText(language, 'Modifier', 'Edit', 'تعديل')}</Text></TouchableOpacity>}
       </View>}
       {row.receiptId && <BillingReceiptActions

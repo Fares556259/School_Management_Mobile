@@ -996,6 +996,33 @@ function HniaChatForAccount({ userId }: { userId: string }) {
 
   // Send Message with SSE streaming
   const aiConsent = useRef(false);
+  const handleStudentSelection = async (readId: string, studentId: string, task: 'profile' | 'payment') => {
+    if (isSendingRef.current) return;
+    isSendingRef.current = true;
+    setIsLoading(true);
+    historyRequestRef.current++;
+    try {
+      const result = await adminService.selectHniaStudent({ readId, studentId, task });
+      if (!result?.success) throw new Error(result?.message || 'Sélection indisponible.');
+      if (result.conversationId !== conversationId) return;
+      const entry: ChatMessage = {
+        id: result.pendingConfirmation?.toolCallId || `selection-${Date.now()}`,
+        role: 'assistant', content: result.message, createdAt: new Date().toISOString(),
+        widget: result.widget, evidence: result.evidence, pendingConfirmation: result.pendingConfirmation,
+      };
+      setMessages(previous => {
+        const next = [...previous.filter(item => item.id !== entry.id && !(Array.isArray(item.pendingConfirmation) ? item.pendingConfirmation : [item.pendingConfirmation]).some(card => card?.toolCallId === entry.id)), entry];
+        saveMessagesToLocal(next, conversationId);
+        return next;
+      });
+    } catch (error) {
+      Alert.alert('Hnia', error instanceof Error ? error.message : 'Sélection indisponible.');
+    } finally {
+      isSendingRef.current = false;
+      setIsLoading(false);
+    }
+  };
+
   const handleSendMessage = async (
     textToSend?: string,
     directAudioBase64?: string,
@@ -1544,6 +1571,7 @@ function HniaChatForAccount({ userId }: { userId: string }) {
                           : item.pendingConfirmation?.toolCallId === confirmingToolId)
                     )
                   }
+                  onSelectStudent={handleStudentSelection}
                   onDraftEdit={(prompt) => setInputText(current => current.trim() ? current : prompt)}
                   onSelectSuggestion={(sug) => handleSendMessage(sug)}
                   onPrepareExpenseReversal={(expenseId) => handleSendMessage(tx('Préparer l’annulation de cette dépense', 'Prepare cancellation of this expense', 'إعداد إلغاء هذا المصروف'), undefined, undefined, undefined, expenseId)}

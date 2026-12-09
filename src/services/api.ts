@@ -1189,6 +1189,9 @@ export const adminService = {
   },
   
   // Confirm or cancel a pending action (supports optional edited parameters)
+  selectHniaStudent: (selection: { readId: string; studentId: string; task: 'profile' | 'payment' }) =>
+    apiFetch('/api/mobile/agent/select-student', { method: 'POST', body: JSON.stringify(selection) }),
+
   confirmAction: async (
     toolCallId: string,
     action: 'confirm' | 'cancel',

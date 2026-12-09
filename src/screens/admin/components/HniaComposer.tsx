@@ -270,6 +270,7 @@ export default function HniaComposer({
             <TextInput
               ref={inputRef}
               style={[styles.textInput, { textAlign: isRTL ? 'right' : 'left' }]}
+              testID="hnia-composer"
               placeholder={
                 language === 'ar'
                   ? 'اكتب رسالة أو طلباً لهنيّة...'
@@ -299,6 +300,7 @@ export default function HniaComposer({
               <TouchableOpacity
                 style={styles.sendButton}
                 accessibilityRole="button"
+                testID="hnia-send-message"
                 accessibilityLabel={language === 'ar' ? 'إرسال الرسالة' : language === 'en' ? 'Send message' : 'Envoyer le message'}
                 onPress={() => onSend()}
                 activeOpacity={0.85}

@@ -1,0 +1,20 @@
+appId: ${HNIA_TEST_APP_ID}
+---
+# Start on Hnia with a signed-in synthetic admin in a test build.
+- assertVisible:
+    id: "hnia-composer"
+- tapOn:
+    id: "hnia-composer"
+- inputText: ${HNIA_TEST_STUDENT_FIRST_NAME}
+- tapOn:
+    id: "hnia-send-message"
+- extendedWaitUntil:
+    visible:
+      id: "hnia-open-student-profile"
+    timeout: 15000
+- tapOn:
+    id: "hnia-open-student-profile"
+    index: 0
+- extendedWaitUntil:
+    visible: ${HNIA_TEST_STUDENT_FULL_NAME}
+    timeout: 15000
