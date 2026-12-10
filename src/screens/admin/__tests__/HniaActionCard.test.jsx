@@ -2,7 +2,7 @@ import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import { Alert, Text, TextInput, TouchableOpacity } from 'react-native';
 import { ActionCardWidget } from '../HniaWidgets';
-jest.mock('../../../services/api', () => ({ adminService: {}, authStorage: {} }));
+jest.mock('../../../services/api', () => ({ adminService: { fetchEnrollmentOptions: jest.fn().mockResolvedValue({ classes: [] }) }, authStorage: {} }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 24, left: 0, right: 0 }) }));
 jest.mock('expo-haptics', () => ({ impactAsync: jest.fn(), selectionAsync: jest.fn(), ImpactFeedbackStyle: { Light: 'light', Medium: 'medium' } }));
 let renderer;
@@ -84,4 +84,23 @@ it('distinguishes keeping an expense from cancelling it after the decision', asy
   expect(confirm).not.toHaveBeenCalled();
   await act(async () => renderer.update(<ActionCardWidget card={{ ...card, toolName: 'void_expense', actionType: 'generic', status: 'EXECUTED' }} onConfirm={confirm} onCancel={cancel} />));
   expect(renderer.root.findAllByType(Text).map(node => String(node.props.children)).join(' ')).toContain('Dépense annulée');
+});
+
+it('opens a prefilled enrollment form and submits populated fields for review', async () => {
+  await render({ ...card, toolName: 'create_student', actionType: 'student',
+    arguments: { name: 'Meriem', surname: 'Benali', className: '1A' } });
+  expect(button('Confirmer').props.disabled).toBe(true);
+  await act(async () => button('Compléter la fiche').props.onPress());
+  const input = label => renderer.root.findAllByType(TextInput).find(node => node.props.accessibilityLabel === label);
+  const option = label => renderer.root.findAll(node =>
+    node.props.accessibilityLabel === label && typeof node.props.onPress === 'function')[0];
+  expect(input('Prénom *').props.value).toBe('Meriem');
+  expect(input('Classe').props.value).toBe('1A');
+  await act(async () => option('Vérifier la fiche').props.onPress());
+  expect(confirm).not.toHaveBeenCalled();
+  act(() => option('Fille').props.onPress());
+  await act(async () => option('Vérifier la fiche').props.onPress());
+  expect(confirm).toHaveBeenCalledWith('proposal-a', {
+    name: 'Meriem', surname: 'Benali', sex: 'FEMALE',
+  });
 });

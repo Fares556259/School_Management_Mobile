@@ -1147,6 +1147,8 @@ export const teacherService = {
 };
 
 export const adminService = {
+  fetchEnrollmentOptions: (parent?: string) =>
+    apiFetch('/api/mobile/agent/enrollment-options' + (parent ? `?parent=${encodeURIComponent(parent)}` : '')),
   fetchHniaBriefing: () => apiFetch('/api/mobile/agent/briefing'),
   transcribeHniaAudio: (audioBase64: string, audioMimeType = 'audio/mp4', signal?: AbortSignal) => apiFetch('/api/mobile/agent/chat', { method: 'POST', body: JSON.stringify({ transcribeOnly: true, audioBase64, audioMimeType }), signal }),
   createCaissePrintLink: async (date?: string) => {
@@ -1347,13 +1349,13 @@ export const adminService = {
     });
   },
 
-  uploadFile: async (uri: string, type: string = 'caisse'): Promise<string | null> => {
+  uploadFile: async (uri: string, type: string = 'caisse', mimeType = 'image/jpeg'): Promise<string | null> => {
     const formData = new FormData();
     const filename = uri.split('/').pop() || `receipt_${Date.now()}.jpg`;
     formData.append('file', {
       uri,
       name: filename,
-      type: 'image/jpeg',
+      type: mimeType,
     } as any);
     formData.append('type', type);
 

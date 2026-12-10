@@ -1,3 +1,4 @@
+import HniaEnrollmentEditor from "./components/HniaEnrollmentEditor";
 import HniaPaymentEditor, { type HniaPaymentReview } from "./components/HniaPaymentEditor";
 import React, { useEffect, useState } from 'react';
 import {
@@ -1576,7 +1577,8 @@ export function ActionCardWidget({
   const isExpenseReversal = card.toolName === 'void_expense';
   const isExpense = card.toolName === 'add_expense' || card.actionType === 'expense';
   const isPayment = card.toolName === 'record_payment' || card.toolName === 'record_parent_payment' || card.actionType === 'payment';
-  const canEdit = Boolean(card.paymentReview) || ['add_expense', 'add_income', 'record_payment', 'record_parent_payment'].includes(card.toolName);
+  const isEnrollment = card.toolName === 'create_student';
+  const canEdit = isEnrollment || Boolean(card.paymentReview) || ['add_expense', 'add_income', 'record_payment', 'record_parent_payment'].includes(card.toolName);
   const isSalary = card.toolName === 'pay_teacher_salary';
   const isOvertime = card.toolName === 'set_teacher_overtime';
   const isStudent = card.toolName === 'create_student' || card.actionType === 'student';
@@ -1962,6 +1964,7 @@ export function ActionCardWidget({
   if (isSalary) displayTitle = tx('Verser un salaire', 'Pay teacher salary', 'دفع راتب المعلّم');
   if (isOvertime) displayTitle = tx('Ajouter au salaire', 'Add to salary', 'إضافة إلى الراتب');
 
+  const missingEnrollment = isEnrollment && (!card.arguments?.name?.trim() || !card.arguments?.surname?.trim() || !card.arguments?.sex);
   const missingPaymentAmount = isPayment && !isOvertime && !(Number(localOverrides?.amount ?? card.arguments?.amount) > 0);
 
   return (
@@ -2001,6 +2004,7 @@ export function ActionCardWidget({
 
       <Text style={actionStyles.fieldLabel}>{tx('Aucune modification avant votre confirmation.', 'Changes require your confirmation.', 'لن تُنفَّذ التغييرات قبل تأكيدكم.')}</Text>
       {missingPaymentAmount && <Text style={actionStyles.fieldLabel}>{card.paymentReview?.type === 'student' ? tx('Avec Modifier, choisissez les mois, services et montants reçus.', 'Use Edit to choose months, services and amounts received.', 'اختر الأشهر والخدمات والمبالغ المستلمة باستخدام «تعديل».') : tx('Indiquez le montant reçu avec Modifier.', 'Use Edit to enter the amount received.', 'يرجى إدخال المبلغ المستلم باستخدام زر «تعديل».')}</Text>}
+      {missingEnrollment && <Text style={actionStyles.fieldLabel}>{tx('Complétez la fiche pour vérifier les renseignements.', 'Fill in the form to review the details.', 'أكمل البيانات لمراجعتها.')}</Text>}
       {/* Action Buttons: Annuler | Modifier | Confirmer */}
       <View style={actionStyles.buttonsRow}>
         <TouchableOpacity
@@ -2025,16 +2029,16 @@ export function ActionCardWidget({
           }}
         >
           <Pencil size={13} color="#0055d4" />
-          <Text style={actionStyles.editBtnText}>{tx('Modifier', 'Edit', 'تعديل')}</Text>
+          <Text style={actionStyles.editBtnText}>{missingEnrollment ? tx('Compléter la fiche', 'Fill in the form', 'أكمل البيانات') : tx('Modifier', 'Edit', 'تعديل')}</Text>
         </TouchableOpacity>
 
         )}
 
         <TouchableOpacity
           activeOpacity={0.85}
-          accessibilityState={{ disabled: missingPaymentAmount }}
-          disabled={missingPaymentAmount}
-          style={[actionStyles.confirmBtn, { backgroundColor: getActionThemeColor(), opacity: missingPaymentAmount ? 0.45 : 1 }]}
+          accessibilityState={{ disabled: missingPaymentAmount || missingEnrollment }}
+          disabled={missingPaymentAmount || missingEnrollment}
+          style={[actionStyles.confirmBtn, { backgroundColor: getActionThemeColor(), opacity: missingPaymentAmount || missingEnrollment ? 0.45 : 1 }]}
           onPress={() => {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
             onConfirm(card.toolCallId, localOverrides || undefined);
@@ -2053,9 +2057,15 @@ export function ActionCardWidget({
         onClose={() => setIsEditModalVisible(false)}
         onReview={edits => onConfirm(card.toolCallId, edits)}
       />}
+      {isEditModalVisible && isEnrollment && <HniaEnrollmentEditor
+        key={card.reviewFingerprint}
+        args={card.arguments || {}}
+        onClose={() => setIsEditModalVisible(false)}
+        onReview={edits => { setIsEditModalVisible(false); onConfirm(card.toolCallId, edits); }}
+      />}
       {/* Legacy editor for non-payment actions. */}
       <Modal
-        visible={isEditModalVisible && !card.paymentReview}
+        visible={isEditModalVisible && !card.paymentReview && !isEnrollment}
         transparent
         animationType="fade"
         onRequestClose={() => setIsEditModalVisible(false)}
