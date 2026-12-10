@@ -2,7 +2,7 @@ import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import { Alert, Text, TextInput, TouchableOpacity } from 'react-native';
 import { ActionCardWidget } from '../HniaWidgets';
-jest.mock('../../../services/api', () => ({ adminService: { fetchEnrollmentOptions: jest.fn().mockResolvedValue({ classes: [] }) }, authStorage: {} }));
+jest.mock('../../../services/api', () => ({ adminService: { fetchEnrollmentOptions: jest.fn().mockResolvedValue({ classes: [], tuitionPeriods: ['2026-09'] }) }, authStorage: {} }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 24, left: 0, right: 0 }) }));
 jest.mock('expo-haptics', () => ({ impactAsync: jest.fn(), selectionAsync: jest.fn(), ImpactFeedbackStyle: { Light: 'light', Medium: 'medium' } }));
 let renderer;
@@ -99,8 +99,10 @@ it('opens a prefilled enrollment form and submits populated fields for review', 
   await act(async () => option('Vérifier la fiche').props.onPress());
   expect(confirm).not.toHaveBeenCalled();
   act(() => option('Fille').props.onPress());
+  act(() => option('septembre 2026').props.onPress());
+  act(() => input('Tarif septembre 2026 (DT)').props.onChangeText('0'));
   await act(async () => option('Vérifier la fiche').props.onPress());
   expect(confirm).toHaveBeenCalledWith('proposal-a', {
-    name: 'Meriem', surname: 'Benali', sex: 'FEMALE',
+    name: 'Meriem', surname: 'Benali', sex: 'FEMALE', tuitionOverrides: [{ period: '2026-09', amount: 0 }],
   });
 });
