@@ -48,6 +48,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { useLanguage } from '../../context/LanguageContext';
 
 import { hniaText, contextualPrompts, localizedProgress, HniaLanguage } from './hniaExperience';
+import { selectHniaDraft, startHniaReply } from './hniaSend';
 import { replaceInterruptedReply } from './interruptedReply';
 import { getAccountChatCache, chatStorageKeys } from './chatCache';
 import { submitActionDecision, applyActionDecision } from './actionConfirmation';
@@ -1030,8 +1031,9 @@ function HniaChatForAccount({ userId }: { userId: string }) {
     refresh?: { readId: string; messageId: string; nextPage?: boolean },
     prepareExpenseReversalId?: number,
   ) => {
-    const rawText = (textToSend ?? inputText).trim();
-    if (!rawText && !stagedImage && !stagedAudio && !directAudioBase64) return;
+    const { fromComposer, text: rawText, image: imagePayload, audio: audioPayload } =
+      selectHniaDraft(textToSend, inputText, stagedImage, stagedAudio);
+    if (!rawText && !imagePayload && !audioPayload && !directAudioBase64) return;
     if (!aiConsent.current) {
       Alert.alert('Hnia IA', language === 'ar' ? 'ستُرسل رسائلك والصور والتسجيلات التي تختارها إلى خدمة الذكاء الاصطناعي لمعالجتها. تجنب البيانات غير الضرورية وتحقق من الإجابات قبل تنفيذ القرارات.' : language === 'fr' ? 'Vos messages et les photos ou enregistrements choisis seront transmis au service d’intelligence artificielle. Évitez les données inutiles et vérifiez les réponses avant toute décision.' : 'Your messages and selected photos or recordings will be sent to the AI service. Avoid unnecessary personal data and verify responses before acting.', [
         { text: language === 'ar' ? 'إلغاء' : language === 'fr' ? 'Annuler' : 'Cancel', style: 'cancel' },
@@ -1046,13 +1048,13 @@ function HniaChatForAccount({ userId }: { userId: string }) {
     setLastFailedMessage(null);
     historyRequestRef.current++;
     lastToolRef.current = undefined;
-    if (directAudioBase64 || stagedAudio) {
+    if (directAudioBase64 || audioPayload) {
       setIsLoading(true);
       setActiveStatusStep(tx('Compréhension du vocal…', 'Understanding your voice…', 'جارٍ فهم التسجيل الصوتي…'));
       const controller = new AbortController();
       abortControllerRef.current = controller;
       try {
-        const result = await adminService.transcribeHniaAudio(directAudioBase64 || stagedAudio!.base64, directAudioMime || 'audio/mp4', controller.signal);
+        const result = await adminService.transcribeHniaAudio(directAudioBase64 || audioPayload!.base64, directAudioMime || 'audio/mp4', controller.signal);
         if (!controller.signal.aborted) {
           if (!result?.success || !result.transcription) throw new Error('NO_SPEECH');
           setInputText(result.transcription);
@@ -1063,7 +1065,7 @@ function HniaChatForAccount({ userId }: { userId: string }) {
       finally { setIsLoading(false); setActiveStatusStep(null); abortControllerRef.current = null; isSendingRef.current = false; }
       return;
     }
-    setVoiceReview(false);
+    if (fromComposer) setVoiceReview(false);
     setShowToday(false);
 
     const userMsgId = `user_${Date.now()}`;
@@ -1074,11 +1076,11 @@ function HniaChatForAccount({ userId }: { userId: string }) {
         rawText ||
         (directAudioBase64
           ? '🎙️ Transcription en cours...'
-          : stagedImage
+          : imagePayload
           ? '📷 Document envoyé'
           : ''),
-      imageUri: prepareExpenseReversalId ? undefined : stagedImage?.uri,
-      isVoice: Boolean(stagedAudio || directAudioBase64),
+      imageUri: prepareExpenseReversalId ? undefined : imagePayload?.uri,
+      isVoice: Boolean(audioPayload || directAudioBase64),
       createdAt: new Date().toISOString(),
     };
 
@@ -1089,10 +1091,12 @@ function HniaChatForAccount({ userId }: { userId: string }) {
 
     // Inverted FlatList auto-shows new messages at visual bottom
 
-    setInputText('');
-    const imagePayload = prepareExpenseReversalId ? null : stagedImage;
-    setStagedImage(null);
-    setStagedAudio(null);
+    if (fromComposer) {
+      setInputText('');
+      setStagedImage(null);
+      setStagedAudio(null);
+    }
+    streamingTextRef.current = '';
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -1166,16 +1170,8 @@ function HniaChatForAccount({ userId }: { userId: string }) {
             if (!isStreamStarted) {
               isStreamStarted = true;
               setActiveStatusStep(null);
-              setMessages((prev) => [
-                ...prev,
-                {
-                  id: botMsgId,
-                  role: 'assistant' as const,
-                  content: accumulatedText,
-                  isStreaming: true,
-                  createdAt: new Date().toISOString(),
-                },
-              ]);
+              const firstText = accumulatedText;
+              setMessages(prev => startHniaReply(prev, botMsgId, firstText));
             } else {
               // Throttle updates to ~60ms to avoid excessive re-renders
               if (tokenFlushTimerRef.current) return;
@@ -1646,7 +1642,7 @@ function HniaChatForAccount({ userId }: { userId: string }) {
             chatLanguage={language}
             inputText={inputText}
             onChangeText={setInputText}
-            onSend={(txt) => handleSendMessage(txt)}
+            onSend={() => handleSendMessage()}
             isLoading={isLoading}
             onInterrupt={handleInterrupt}
             stagedImage={stagedImage}
