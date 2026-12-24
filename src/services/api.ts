@@ -12,7 +12,7 @@ import {
   AttendanceHistoryDay,
 } from '../types';
 
-export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://127.0.0.1:3000';
+export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || (__DEV__ ? 'http://127.0.0.1:3000' : 'https://www.snapschool.academy');
 
 const USER_ID_KEY = 'snapschool_user_id';
 const USER_ROLE_KEY = 'snapschool_user_role';
