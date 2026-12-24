@@ -48,9 +48,9 @@ import { useAppStore } from '../../store/useAppStore';
 import { useLanguage } from '../../context/LanguageContext';
 
 import { hniaText, contextualPrompts, localizedProgress, HniaLanguage } from './hniaExperience';
-import { selectHniaDraft, startHniaReply } from './hniaSend';
+import { appendVoiceTranscript, audioUploadType, selectHniaDraft, startHniaReply } from './hniaSend';
 import { replaceInterruptedReply } from './interruptedReply';
-import { getAccountChatCache, chatStorageKeys } from './chatCache';
+import { getAccountChatCache, chatStorageKeys, chatSnapshot, matchesSelectedThread } from './chatCache';
 import { submitActionDecision, applyActionDecision } from './actionConfirmation';
 import HniaEmptyState from './components/HniaEmptyState';
 import HniaHistoryDrawer, { ConversationThread } from './components/HniaHistoryDrawer';
@@ -130,7 +130,9 @@ function HniaChatForAccount({ userId }: { userId: string }) {
   const [language, setChatLanguage] = useState<HniaLanguage>(appLanguage as HniaLanguage);
   const isRTL = language === 'ar';
   const tx = (fr: string, en: string, ar: string) => hniaText(language, fr, en, ar);
-  const chatFailureCopy = (error?: string) => {
+  const chatFailureCopy = (error?: string, code?: string, serverMessage?: string) => {
+    if (code === 'AI_TIMEOUT') return tx('Hnia a mis trop de temps à répondre.', 'Hnia took too long to respond.', 'استغرقت هنية وقتاً طويلاً للرد.');
+    if (serverMessage?.trim()) return serverMessage;
     const value = String(error || '');
     if (/plusieurs demandes|too many|rate.?limit|trop de requêtes/i.test(value)) {
       return tx(
@@ -141,9 +143,9 @@ function HniaChatForAccount({ userId }: { userId: string }) {
     }
     if (/temporaire|generation|modèle|model|quota|capacity|unavailable/i.test(value)) {
       return tx(
-        'Hnia n’a pas pu terminer cette réponse. Vos données et vos actions restent inchangées.',
-        'Hnia could not finish this answer. Your data and actions are unchanged.',
-        'تعذّر على هنية إكمال الإجابة. لم تتغير البيانات أو العمليات.'
+        'Hnia n’a pas pu terminer cette réponse. Vérifiez la discussion avant de réessayer.',
+        'Hnia could not finish this answer. Check the conversation before retrying.',
+        'تعذّر على هنية إكمال الإجابة. راجع المحادثة قبل إعادة المحاولة.'
       );
     }
     if (/HTTP 401|session|unauthorized/i.test(value)) {
@@ -187,14 +189,13 @@ function HniaChatForAccount({ userId }: { userId: string }) {
 
   // Staged Attachments
   const [stagedImage, setStagedImage] = useState<{ uri: string; base64: string; mimeType: string } | null>(null);
-  const [stagedAudio, setStagedAudio] = useState<{ uri: string; base64: string; name: string } | null>(null);
+  const [stagedAudio, setStagedAudio] = useState<{ uri: string; base64: string; name: string; mimeType: string } | null>(null);
   const [fullscreenImageUri, setFullscreenImageUri] = useState<string | null>(null);
 
   // Actions & Copy Feedback
   const [confirmingToolId, setConfirmingToolId] = useState<string | null>(null);
   const confirmingActionRef = useRef(false);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
-  const [lastFailedMessage, setLastFailedMessage] = useState<string | null>(null);
 
   // Audio Recording State
   const [isRecording, setIsRecording] = useState(false);
@@ -376,22 +377,16 @@ function HniaChatForAccount({ userId }: { userId: string }) {
   // Local AsyncStorage sync & In-Memory Fast Cache
   const saveMessagesToLocal = useCallback(async (msgs: ChatMessage[], convId?: string) => {
     try {
-      if (msgs && msgs.length > 0) {
-        cache.messages = msgs.slice(-50);
-        await AsyncStorage.setItem(HNIA_STORAGE_KEY, JSON.stringify(msgs.slice(-80)));
-      }
-      if (convId) {
-        cache.conversationId = convId;
-        await AsyncStorage.setItem(HNIA_CONV_STORAGE_KEY, convId);
-      }
+      await AsyncStorage.multiSet(chatSnapshot(cache, msgs, convId));
     } catch (e) {
       console.warn('[HniaChat] Local save error:', e);
     }
-  }, [cache, HNIA_STORAGE_KEY, HNIA_CONV_STORAGE_KEY]);
+  }, [cache]);
 
   // Initial load: instant in-memory first, then AsyncStorage fallback, then silent server sync
   useEffect(() => {
     let isMounted = true;
+    const initialRequest = historyRequestRef.current;
     (async () => {
       let foundConvId: string | undefined = cache.conversationId || undefined;
       // If in-memory cache was empty on cold start, hydrate from AsyncStorage
@@ -401,7 +396,7 @@ function HniaChatForAccount({ userId }: { userId: string }) {
             AsyncStorage.getItem(HNIA_STORAGE_KEY),
             AsyncStorage.getItem(HNIA_CONV_STORAGE_KEY),
           ]);
-          if (!isMounted) return;
+          if (!isMounted || initialRequest !== historyRequestRef.current) return;
           if (cachedConvId) {
             setConversationId(cachedConvId);
             cache.conversationId = cachedConvId;
@@ -422,27 +417,25 @@ function HniaChatForAccount({ userId }: { userId: string }) {
         // Fast path: in-memory cache already present, ensure zero spinner
         setIsInitializing(false);
       }
-      if (isMounted) {
+      if (isMounted && initialRequest === historyRequestRef.current) {
         setIsInitializing(false);
         await loadChatHistory(foundConvId || undefined);
       }
     })();
     return () => {
       isMounted = false;
+      historyRequestRef.current++;
     };
   }, []);
 
-  const loadChatHistory = async (overrideConvId?: string) => {
+  const loadChatHistory = async (overrideConvId?: string, switching = false) => {
     const requestId = ++historyRequestRef.current;
     const idToUse = overrideConvId || conversationId;
     try {
       const res = await adminService.fetchChatHistory(idToUse);
       if (requestId !== historyRequestRef.current || isSendingRef.current) return;
+      if (switching && overrideConvId && !matchesSelectedThread(res, overrideConvId)) return false;
       if (res && res.success) {
-        if (res.conversationId) {
-          setConversationId(res.conversationId);
-          AsyncStorage.setItem(HNIA_CONV_STORAGE_KEY, res.conversationId).catch(() => null);
-        }
         if (Array.isArray(res.messages)) {
           const pendingList: any[] = Array.isArray(res.pendingConfirmations) ? res.pendingConfirmations : [];
           const usedPendingIds = new Set<string>();
@@ -561,13 +554,16 @@ function HniaChatForAccount({ userId }: { userId: string }) {
           pendingList.filter((card: any) => !usedPendingIds.has(card.toolCallId)).forEach((card: any) => {
             loaded.push({ id: `action_${card.toolCallId}`, role: 'assistant', content: '', pendingConfirmation: card, createdAt: new Date().toISOString() });
           });
+          setConversationId(res.conversationId || undefined);
           setMessages(loaded);
           saveMessagesToLocal(loaded, res.conversationId);
           isInitialLoadRef.current = false;
+          return true;
         }
       }
     } catch (err) {
       console.warn('[HniaChat] Load history error:', err);
+      if (requestId === historyRequestRef.current) return false;
     } finally {
       setIsInitializing(false);
     }
@@ -599,16 +595,17 @@ function HniaChatForAccount({ userId }: { userId: string }) {
     setHistoryDrawerVisible(false);
     if (threadId === conversationId) return;
 
-    newConversationRef.current = false;
-    setSearchText('');
-    setVisibleDate(null);
-    cache.conversationId = threadId;
-    cache.messages = [];
+    if (isSendingRef.current || confirmingActionRef.current) return;
     setIsLoading(true);
-    setMessages([]);
-    isInitialLoadRef.current = true;
     try {
-      await loadChatHistory(threadId);
+      const loaded = await loadChatHistory(threadId, true);
+      if (loaded === false) {
+        Alert.alert('Hnia', tx('Impossible d’ouvrir cette discussion.', 'Could not open this conversation.', 'تعذّر فتح هذه المحادثة.'));
+      }
+      if (!loaded) return;
+      newConversationRef.current = false;
+      setSearchText('');
+      setVisibleDate(null);
     } finally {
       setIsLoading(false);
       // Inverted FlatList auto-shows latest messages
@@ -616,6 +613,7 @@ function HniaChatForAccount({ userId }: { userId: string }) {
   };
 
   const handleCreateNewThread = async () => {
+    if (isSendingRef.current || confirmingActionRef.current || isLoading || isRecording) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setHistoryDrawerVisible(false);
     historyRequestRef.current++;
@@ -623,7 +621,6 @@ function HniaChatForAccount({ userId }: { userId: string }) {
     setSearchText('');
     setSearchVisible(false);
     setVoiceReview(false);
-    setLastFailedMessage(null);
     setVisibleDate(null);
     cache.messages = [];
     cache.conversationId = undefined;
@@ -632,8 +629,7 @@ function HniaChatForAccount({ userId }: { userId: string }) {
     setStagedImage(null);
     setStagedAudio(null);
     setInputText('');
-    await AsyncStorage.removeItem(HNIA_STORAGE_KEY).catch(() => null);
-    await AsyncStorage.removeItem(HNIA_CONV_STORAGE_KEY).catch(() => null);
+    await AsyncStorage.multiRemove([HNIA_STORAGE_KEY, HNIA_CONV_STORAGE_KEY]).catch(() => null);
   };
 
   const handleDeleteThread = (threadId: string, threadTitle: string) => {
@@ -655,14 +651,15 @@ function HniaChatForAccount({ userId }: { userId: string }) {
           style: 'destructive',
           onPress: async () => {
             try {
-              await adminService.deleteThread(threadId);
+              const result = await adminService.deleteThread(threadId);
+              if (!result?.success) throw new Error('DELETE_FAILED');
               setThreads((prev) => prev.filter((t) => t.id !== threadId));
               if (threadId === conversationId) {
                 handleCreateNewThread();
               }
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             } catch (err) {
-              console.warn('[HniaChat] Delete thread error:', err);
+              Alert.alert('Hnia', tx('Impossible de supprimer cette discussion.', 'Could not delete this conversation.', 'تعذّر حذف هذه المحادثة.'));
             }
           },
         },
@@ -671,7 +668,8 @@ function HniaChatForAccount({ userId }: { userId: string }) {
   };
 
   const handleRenameThread = async (threadId: string, newTitle: string) => {
-    await adminService.renameThread(threadId, newTitle);
+    const result = await adminService.renameThread(threadId, newTitle);
+    if (!result?.success) throw new Error('RENAME_FAILED');
     setThreads((prev) =>
       prev.map((t) => (t.id === threadId ? { ...t, title: newTitle } : t))
     );
@@ -775,6 +773,7 @@ function HniaChatForAccount({ userId }: { userId: string }) {
             uri: asset.uri,
             base64,
             name: asset.name || 'Mémo vocal',
+            mimeType: audioUploadType(asset.name, asset.mimeType),
           });
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         }
@@ -998,7 +997,7 @@ function HniaChatForAccount({ userId }: { userId: string }) {
   // Send Message with SSE streaming
   const aiConsent = useRef(false);
   const handleStudentSelection = async (readId: string, studentId: string, task: 'profile' | 'payment') => {
-    if (isSendingRef.current) return;
+    if (isSendingRef.current || confirmingActionRef.current || isLoading) return;
     isSendingRef.current = true;
     setIsLoading(true);
     historyRequestRef.current++;
@@ -1041,11 +1040,10 @@ function HniaChatForAccount({ userId }: { userId: string }) {
       ]);
       return;
     }
-    if (isSendingRef.current) return; // Prevent double-send on rapid tap
+    if (isSendingRef.current || confirmingActionRef.current || isLoading) return; // Prevent double-send on rapid tap
     isSendingRef.current = true;
 
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setLastFailedMessage(null);
     historyRequestRef.current++;
     lastToolRef.current = undefined;
     if (directAudioBase64 || audioPayload) {
@@ -1054,10 +1052,10 @@ function HniaChatForAccount({ userId }: { userId: string }) {
       const controller = new AbortController();
       abortControllerRef.current = controller;
       try {
-        const result = await adminService.transcribeHniaAudio(directAudioBase64 || audioPayload!.base64, directAudioMime || 'audio/mp4', controller.signal);
+        const result = await adminService.transcribeHniaAudio(directAudioBase64 || audioPayload!.base64, directAudioMime || audioPayload?.mimeType || 'audio/mp4', controller.signal);
         if (!controller.signal.aborted) {
           if (!result?.success || !result.transcription) throw new Error('NO_SPEECH');
-          setInputText(result.transcription);
+          setInputText(draft => appendVoiceTranscript(draft, result.transcription));
           setVoiceReview(true);
           setStagedAudio(null);
         }
@@ -1110,11 +1108,37 @@ function HniaChatForAccount({ userId }: { userId: string }) {
     );
 
     const botMsgId = refresh?.messageId || `bot_${Date.now()}`;
+    const previousReport = refresh && messages.find(message => message.id === refresh.messageId);
+    const restoreFailedReport = (reason: string) => {
+      if (!previousReport) return false;
+      setMessages(previous => previous.map(message => message.id === previousReport.id ? previousReport : message));
+      Alert.alert(tx('Actualisation impossible', 'Refresh failed', 'تعذّر التحديث'), reason);
+      return true;
+    };
     let accumulatedText = '';
     let isStreamStarted = false;
     let isDoneTriggered = false;
     let receivedWidget: any = null;
     let receivedConfirmation: any = null;
+
+    const showInterruptedReply = (reason: string) => {
+      if (restoreFailedReport(reason)) return;
+      const uncertainAction = Boolean(receivedConfirmation || (lastToolRef.current && !/^(get_|search_|query_)/.test(lastToolRef.current)));
+      const needsImage = Boolean(imagePayload) && !uncertainAction;
+      const content = needsImage ? reason + '\n' + tx(
+        'Joignez de nouveau la photo pour réessayer.',
+        'Attach the photo again to retry.',
+        'أعد إرفاق الصورة للمحاولة مجدداً.'
+      ) : reason;
+      setMessages(previous => {
+        const next = replaceInterruptedReply(previous, botMsgId, content).map(message =>
+          message.id === botMsgId && !needsImage ? { ...message, recovery: { prompt: rawText, uncertainAction } } : message
+        );
+        saveMessagesToLocal(next, conversationId);
+        return next;
+      });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    };
 
     try {
       const payload: any = {
@@ -1245,7 +1269,6 @@ function HniaChatForAccount({ userId }: { userId: string }) {
             }
             if (result?.conversationId) {
               setConversationId(result.conversationId);
-              AsyncStorage.setItem(HNIA_CONV_STORAGE_KEY, result.conversationId).catch(() => null);
             }
 
             if (result?.transcription) {
@@ -1340,25 +1363,11 @@ function HniaChatForAccount({ userId }: { userId: string }) {
         queryClient.invalidateQueries({ queryKey: ['admin'] });
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       } else if (res && !res.success && !isDoneTriggered) {
-        setLastFailedMessage(rawText);
-        if (tokenFlushTimerRef.current) { clearTimeout(tokenFlushTimerRef.current); tokenFlushTimerRef.current = null; }
-        setMessages(prev => {
-          const next = replaceInterruptedReply(prev, botMsgId, chatFailureCopy(res.error)).map(m => m.id === botMsgId ? { ...m, recovery: { prompt: rawText, uncertainAction: Boolean(receivedConfirmation || (lastToolRef.current && !/^(get_|search_|query_)/.test(lastToolRef.current))) } } : m);
-          saveMessagesToLocal(next, conversationId);
-          return next;
-        });
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        showInterruptedReply(chatFailureCopy(res.error, res.errorCode, res.serverMessage));
       }
     } catch (err: any) {
       if (controller.signal.aborted) return;
-      setLastFailedMessage(rawText);
-      if (tokenFlushTimerRef.current) { clearTimeout(tokenFlushTimerRef.current); tokenFlushTimerRef.current = null; }
-      setMessages(prev => {
-        const next = replaceInterruptedReply(prev, botMsgId, chatFailureCopy(err?.message)).map(m => m.id === botMsgId ? { ...m, recovery: { prompt: rawText, uncertainAction: Boolean(receivedConfirmation || (lastToolRef.current && !/^(get_|search_|query_)/.test(lastToolRef.current))) } } : m);
-        saveMessagesToLocal(next, conversationId);
-        return next;
-      });
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      showInterruptedReply(chatFailureCopy(err?.message));
     } finally {
       if (tokenFlushTimerRef.current) {
         clearTimeout(tokenFlushTimerRef.current);
@@ -1378,7 +1387,7 @@ function HniaChatForAccount({ userId }: { userId: string }) {
     action: 'confirm' | 'cancel',
     updatedArgs?: Record<string, any>
   ) => {
-    if (confirmingActionRef.current) return;
+    if (confirmingActionRef.current || isSendingRef.current || isLoading) return;
     confirmingActionRef.current = true;
     setConfirmingToolId(toolCallId);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -1635,7 +1644,7 @@ function HniaChatForAccount({ userId }: { userId: string }) {
             </View>
           )}
 
-          {voiceReview && <View style={{ backgroundColor: '#eef5ff', paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><Text style={{ color: '#3d6192', fontSize: 12, flex: 1 }}>{tx('Vocal compris. Relisez et modifiez avant l’envoi.', 'Voice understood. Review and edit before sending.', 'تم فهم التسجيل. يرجى مراجعته وتعديله قبل الإرسال.')}</Text><TouchableOpacity accessibilityRole="button" onPress={() => { setVoiceReview(false); setInputText(''); }}><X size={17} color="#637f9f" /></TouchableOpacity></View>}
+          {voiceReview && <View style={{ backgroundColor: '#eef5ff', paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><Text style={{ color: '#3d6192', fontSize: 12, flex: 1 }}>{tx('Vocal compris. Relisez et modifiez avant l’envoi.', 'Voice understood. Review and edit before sending.', 'تم فهم التسجيل. يرجى مراجعته وتعديله قبل الإرسال.')}</Text><TouchableOpacity accessibilityRole="button" onPress={() => { setVoiceReview(false); }}><X size={17} color="#637f9f" /></TouchableOpacity></View>}
           {messages.length === 0 && isLoading && <View style={{ paddingHorizontal: 22 }}><HniaActivity label={activeStatusStep || tx('Consultation des données…', 'Checking school data…', 'جارٍ مراجعة البيانات…')} /></View>}
           {/* Composer */}
           <HniaComposer

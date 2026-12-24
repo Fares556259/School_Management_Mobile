@@ -64,7 +64,7 @@ it('rejects a disconnected partial answer and does not resend the action', async
 });
 it('times out even when no first byte arrives', async () => {
   const pending = start();
-  jest.advanceTimersByTime(30000);
+  jest.advanceTimersByTime(60000);
   expect((await pending).success).toBe(false);
   expect(xhr.abort).toHaveBeenCalledTimes(1);
   expect(jest.getTimerCount()).toBe(0);
@@ -113,4 +113,16 @@ it('settles malformed data and throwing callbacks without leaking timers', async
   xhr.chunk('event: done\ndata: {bad}\n\n');
   expect((await pending).success).toBe(false);
   expect(jest.getTimerCount()).toBe(0);
+});
+
+it('accepts a result near the server deadline', async () => {
+  const pending = start();
+  jest.advanceTimersByTime(49000);
+  xhr.load(frame('done', { success: true, message: 'Ready' }));
+  expect((await pending).success).toBe(true);
+});
+it('retains the actionable failure message and error code', async () => {
+  const pending = start();
+  xhr.chunk(frame('error', { message: 'Start a new chat.', error: 'CONVERSATION_NOT_FOUND' }));
+  expect(await pending).toMatchObject({ success: false, serverMessage: 'Start a new chat.', errorCode: 'CONVERSATION_NOT_FOUND' });
 });

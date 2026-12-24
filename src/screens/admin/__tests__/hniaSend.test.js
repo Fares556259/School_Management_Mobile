@@ -15,3 +15,11 @@ it('streams a refresh into its existing row without duplicating keys or discardi
   expect(next).toEqual([{ ...row, content: 'new', isStreaming: true }]);
   expect(startHniaReply(next, 'fresh', 'answer')).toHaveLength(2);
 });
+
+it('keeps typed text when adding a transcription and identifies the uploaded format', () => {
+  const { appendVoiceTranscript, audioUploadType } = require('../hniaSend');
+  expect(appendVoiceTranscript('Chrina pc', 'b 15 DT')).toBe('Chrina pc\nb 15 DT');
+  expect(appendVoiceTranscript('', 'test')).toBe('test');
+  expect(audioUploadType('voice.WAV')).toBe('audio/wav');
+  expect(audioUploadType('memo', 'audio/ogg')).toBe('audio/ogg');
+});

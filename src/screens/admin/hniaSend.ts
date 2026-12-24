@@ -20,3 +20,13 @@ export function startHniaReply(messages: ChatMessage[], id: string, content: str
   }
   return [...messages, { id, role: 'assistant', content, isStreaming: true, createdAt: new Date().toISOString() }];
 }
+
+export function appendVoiceTranscript(draft: string, transcript: string): string {
+  return [draft.trimEnd(), transcript.trim()].filter(Boolean).join('\n');
+}
+
+export function audioUploadType(name: string, mimeType?: string | null): string {
+  if (mimeType?.startsWith('audio/')) return mimeType;
+  const types: Record<string, string> = { mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', aac: 'audio/aac', webm: 'audio/webm' };
+  return types[name.split('.').pop()?.toLowerCase() || ''] || 'audio/mp4';
+}

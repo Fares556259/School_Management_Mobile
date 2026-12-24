@@ -55,7 +55,8 @@ export function requestChatStream({ url, headers, data, callbacks, signal, isCur
     };
     const resetTimeout = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => fail('Aucune réponse reçue depuis 30 secondes.'), 30000);
+      // The server can take 50 seconds before returning its first result.
+      timer = setTimeout(() => fail('AI_TIMEOUT', { errorCode: 'AI_TIMEOUT' }), 60000);
     };
     const complete = (result: any) => {
       if (!active()) return;
@@ -67,7 +68,7 @@ export function requestChatStream({ url, headers, data, callbacks, signal, isCur
             : typeof result?.error === 'string'
             ? result.error
             : 'La réponse n’a pas pu être terminée.',
-          code ? { errorCode: code } : {}
+          { errorCode: code, serverMessage: typeof result?.message === 'string' ? result.message : undefined }
         );
         return;
       }
@@ -85,7 +86,7 @@ export function requestChatStream({ url, headers, data, callbacks, signal, isCur
       catch { fail('Réponse illisible. Veuillez réessayer.'); return; }
       if (!parsed || typeof parsed !== 'object') { fail('Réponse illisible. Veuillez réessayer.'); return; }
       if (name === 'done') complete(parsed);
-      else if (name === 'error') fail(typeof parsed.error === 'string' ? parsed.error : 'La réponse a été interrompue.');
+      else if (name === 'error') complete({ ...parsed, success: false });
       else if (name === 'status') notify(callbacks.onStatus, parsed);
       else if (name === 'transcription') notify(callbacks.onTranscription, parsed.transcription || '');
       else if (name === 'token') notify(callbacks.onToken, parsed.delta || '');
@@ -131,7 +132,7 @@ export function requestChatStream({ url, headers, data, callbacks, signal, isCur
             : typeof response?.error === 'string' && !/^[A-Z_]+$/.test(response.error)
             ? response.error
             : `HTTP ${status}`;
-          fail(message, { status, errorCode: response?.error, retryAfterSeconds: response?.retryAfterSeconds });
+          fail(message, { status, errorCode: response?.error, serverMessage: typeof response?.message === 'string' ? response.message : undefined, retryAfterSeconds: response?.retryAfterSeconds });
           if (status === 401 && isCurrent()) onUnauthorized();
           return;
         }
