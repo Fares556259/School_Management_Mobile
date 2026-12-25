@@ -310,6 +310,8 @@ export default function HniaComposer({
             ) : (
               <TouchableOpacity
                 style={styles.micButton}
+                accessibilityRole="button"
+                accessibilityLabel={language === 'ar' ? 'تسجيل رسالة صوتية' : language === 'en' ? 'Record a voice note' : 'Enregistrer un message vocal'}
                 onPressIn={() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy)}
                 onPress={onStartRecording}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}

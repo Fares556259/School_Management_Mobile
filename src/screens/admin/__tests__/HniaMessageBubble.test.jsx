@@ -28,3 +28,17 @@ it('hides the old generated internal undo prompt and routes new requests as stru
   expect(reverse).toHaveBeenCalledWith(407); expect(suggestion).not.toHaveBeenCalled();
   act(() => renderer.unmount());
 });
+
+it('renders a revised pending proposal even when it is the second card and only its details change', async () => {
+  const props = { onConfirmAction: jest.fn(), onCancelAction: jest.fn(), onSelectSuggestion: jest.fn() };
+  const first = { toolCallId: 'one', status: 'PENDING' };
+  const second = { toolCallId: 'two', status: 'PENDING', arguments: { amount: 10 } };
+  const message = { id: 'batch', role: 'assistant', content: '', pendingConfirmation: [first, second] };
+  let renderer;
+  await act(async () => { renderer = TestRenderer.create(<HniaMessageBubble {...props} message={message} />); });
+  const revised = { ...second, arguments: { amount: 25 }, reviewFingerprint: 'new' };
+  ActionCardWidget.mockClear();
+  await act(async () => { renderer.update(<HniaMessageBubble {...props} message={{ ...message, pendingConfirmation: [first, revised] }} />); });
+  expect(ActionCardWidget.mock.calls.map(([props]) => props.card)).toContain(revised);
+  act(() => renderer.unmount());
+});

@@ -51,13 +51,12 @@ import { hniaText, contextualPrompts, localizedProgress, HniaLanguage } from './
 import { appendVoiceTranscript, audioUploadType, selectHniaDraft, startHniaReply } from './hniaSend';
 import { replaceInterruptedReply } from './interruptedReply';
 import { getAccountChatCache, chatStorageKeys, chatSnapshot, matchesSelectedThread } from './chatCache';
-import { submitActionDecision, applyActionDecision } from './actionConfirmation';
+import { submitActionDecision, applyActionDecision, unlinkedActionCards } from './actionConfirmation';
 import HniaEmptyState from './components/HniaEmptyState';
 import HniaHistoryDrawer, { ConversationThread } from './components/HniaHistoryDrawer';
 import HniaComposer from './components/HniaComposer';
 import HniaActivity from './components/HniaActivity';
 import HniaMessageBubble, { ChatMessage } from './components/HniaMessageBubble';
-import { tryParseActionCardWidget, ActionCardField, ActionCardData } from './HniaWidgets';
 
 const HNIA_AVATAR = require('../../../assets/hnia/hnia_mascot_icon.png');
 
@@ -438,9 +437,8 @@ function HniaChatForAccount({ userId }: { userId: string }) {
       if (res && res.success) {
         if (Array.isArray(res.messages)) {
           const pendingList: any[] = Array.isArray(res.pendingConfirmations) ? res.pendingConfirmations : [];
-          const usedPendingIds = new Set<string>();
 
-          const loaded: ChatMessage[] = res.messages.map((m: any, mIdx: number) => {
+          const loaded: ChatMessage[] = res.messages.map((m: any) => {
             let content = m.content || '';
             let imageUri = m.imageUri;
 
@@ -451,93 +449,6 @@ function HniaChatForAccount({ userId }: { userId: string }) {
               content = content.replace(/\[IMAGE:https?:\/\/[^\]]+\]\n?/, '').trim();
             }
 
-            // Match pendingConfirmation only if the message is genuinely an action confirmation prompt
-            let pendingConfirmation = m.pendingConfirmation || null;
-            if (pendingConfirmation?.toolCallId) {
-              usedPendingIds.add(pendingConfirmation.toolCallId);
-            }
-            if (!pendingConfirmation && m.role === 'assistant') {
-              const parsedCard = tryParseActionCardWidget(content);
-              const isConfirmationPrompt =
-                Boolean(parsedCard) ||
-                content.includes('❓') ||
-                /confirmer/i.test(content) ||
-                /vérifier/i.test(content) ||
-                content.toLowerCase().includes('souhaitez-vous');
-
-              if (isConfirmationPrompt) {
-                const matchedPending = pendingList.find(
-                  (tc: any) =>
-                    !usedPendingIds.has(tc.toolCallId) &&
-                    (!tc.toolName || content.toLowerCase().includes(tc.toolName.replace(/_/g, ' ')))
-                ) || pendingList.find((tc: any) => !usedPendingIds.has(tc.toolCallId));
-
-                if (matchedPending) {
-                  usedPendingIds.add(matchedPending.toolCallId);
-                  const fullParsed = tryParseActionCardWidget(content, matchedPending.toolCallId);
-
-                  const args = matchedPending.arguments || {};
-                  const argFields: ActionCardField[] = [];
-                  if (matchedPending.toolName === 'add_expense' || /dépense|expense/i.test(matchedPending.toolName || '')) {
-                    if (args.amount !== undefined) argFields.push({ label: 'Montant', value: `${args.amount} DT` });
-                    if (args.title || args.description) argFields.push({ label: 'Description', value: String(args.title || args.description) });
-                    if (args.category) argFields.push({ label: 'Catégorie', value: String(args.category) });
-                    if (args.date) argFields.push({ label: 'Date', value: String(args.date) });
-                  } else if (matchedPending.toolName?.includes('payment')) {
-                    if (args.amount !== undefined) argFields.push({ label: 'Montant', value: `${args.amount} DT` });
-                    if (args.studentNameOrId || args.parentNameOrId) argFields.push({ label: 'Bénéficiaire', value: String(args.studentNameOrId || args.parentNameOrId) });
-                    if (args.feePeriod) argFields.push({ label: 'Période', value: String(args.feePeriod) });
-                    if (args.paymentMethod) argFields.push({ label: 'Règlement', value: String(args.paymentMethod) });
-                  } else {
-                    Object.entries(args)
-                      .filter(([k]) => !k.startsWith('_') && k !== 'schoolId' && k !== 'adminId')
-                      .forEach(([k, v]) => {
-                        argFields.push({
-                          label: k.charAt(0).toUpperCase() + k.slice(1),
-                          value: String(v) + (k.toLowerCase().includes('amount') ? ' DT' : ''),
-                        });
-                      });
-                  }
-
-                  if (matchedPending.actionTitle) {
-                    pendingConfirmation = matchedPending;
-                  } else if (fullParsed) {
-                    pendingConfirmation = {
-                      ...fullParsed,
-                      toolCallId: matchedPending.toolCallId,
-                      arguments: matchedPending.arguments,
-                      fields: fullParsed.fields && fullParsed.fields.length > 0 ? fullParsed.fields : argFields,
-                    };
-                  } else {
-                    pendingConfirmation = {
-                      toolCallId: matchedPending.toolCallId,
-                      toolName: matchedPending.toolName,
-                      actionTitle:
-                        matchedPending.toolName === 'add_expense'
-                          ? 'Ajouter une dépense'
-                          : matchedPending.toolName?.includes('payment')
-                          ? 'Encaisser un paiement'
-                          : matchedPending.toolName === 'create_student'
-                          ? 'Inscrire un élève'
-                          : 'Action en attente',
-                      actionType:
-                        matchedPending.toolName === 'add_expense'
-                          ? 'expense'
-                          : matchedPending.toolName?.includes('payment')
-                          ? 'payment'
-                          : matchedPending.toolName === 'create_student'
-                          ? 'student'
-                          : 'generic',
-                      confirmText: 'Confirmer l’action ?',
-                      fields: argFields,
-                      status: 'PENDING',
-                      arguments: matchedPending.arguments,
-                    };
-                  }
-                }
-              }
-            }
-
             return {
               id: m.id,
               role: m.role,
@@ -545,13 +456,13 @@ function HniaChatForAccount({ userId }: { userId: string }) {
               imageUri,
               widget: m.widget || null,
               evidence: m.evidence || null,
-              pendingConfirmation,
+              pendingConfirmation: m.pendingConfirmation || null,
               createdAt: m.createdAt,
             };
           });
 
           // Keep pending cards visible even if their original summary was outside this history page.
-          pendingList.filter((card: any) => !usedPendingIds.has(card.toolCallId)).forEach((card: any) => {
+          unlinkedActionCards(loaded, pendingList).forEach((card: any) => {
             loaded.push({ id: `action_${card.toolCallId}`, role: 'assistant', content: '', pendingConfirmation: card, createdAt: new Date().toISOString() });
           });
           setConversationId(res.conversationId || undefined);
@@ -928,8 +839,8 @@ function HniaChatForAccount({ userId }: { userId: string }) {
 
     if (recording) {
       try {
-        const uri = recording.getURI();
         await recording.stopAndUnloadAsync();
+        const uri = recording.getURI();
         const Audio = getNativeAudioModule();
         if (Audio) {
           await Audio.setAudioModeAsync({
@@ -938,12 +849,18 @@ function HniaChatForAccount({ userId }: { userId: string }) {
           }).catch(() => null);
         }
 
-        if (uri && (elapsedMs >= 400 || duration >= 1)) {
+        if (!uri) {
+          setVocalError(tx('Enregistrement audio illisible', 'Could not read the recording', 'تعذّرت قراءة التسجيل'));
+          return;
+        }
+        if (elapsedMs >= 400 || duration >= 1) {
           const base64 = await readAudioAsBase64(uri);
           if (base64 && base64.length > 50) {
             console.log(`[Audio] Sending voice note: duration=${duration}s, size=${base64.length} chars`);
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            handleSendMessage(undefined, base64, 'audio/mp4');
+            const mimeType = audioUploadType(uri);
+            setStagedAudio({ uri, base64, mimeType, name: tx('Mémo vocal', 'Voice note', 'تسجيل صوتي') });
+            void handleSendMessage(undefined, base64, mimeType);
             return;
           } else {
             console.warn('[Audio] Audio base64 was empty or too small');
@@ -959,7 +876,7 @@ function HniaChatForAccount({ userId }: { userId: string }) {
     }
 
     if (elapsedMs < 400 && duration < 1) {
-      setVocalError('Message trop court : maintenez pour dicter');
+      setVocalError(tx('Enregistrement trop court. Touchez le micro pour recommencer.', 'Recording too short. Tap the microphone to try again.', 'التسجيل قصير جداً. اضغط على الميكروفون وحاول مجدداً.'));
     }
   };
 
@@ -1054,10 +971,10 @@ function HniaChatForAccount({ userId }: { userId: string }) {
       try {
         const result = await adminService.transcribeHniaAudio(directAudioBase64 || audioPayload!.base64, directAudioMime || audioPayload?.mimeType || 'audio/mp4', controller.signal);
         if (!controller.signal.aborted) {
-          if (!result?.success || !result.transcription) throw new Error('NO_SPEECH');
+          if (!result?.success || !result.transcription?.trim()) throw new Error('NO_SPEECH');
           setInputText(draft => appendVoiceTranscript(draft, result.transcription));
           setVoiceReview(true);
-          setStagedAudio(null);
+          setStagedAudio(current => current?.base64 === (directAudioBase64 || audioPayload?.base64) ? null : current);
         }
       } catch (error) { if (!controller.signal.aborted) setVocalError(tx('Vocal non compris. Réessayez.', 'Could not understand the recording. Try again.', 'تعذّر فهم التسجيل الصوتي. يرجى المحاولة مجدداً.')); }
       finally { setIsLoading(false); setActiveStatusStep(null); abortControllerRef.current = null; isSendingRef.current = false; }
@@ -1389,6 +1306,7 @@ function HniaChatForAccount({ userId }: { userId: string }) {
   ) => {
     if (confirmingActionRef.current || isSendingRef.current || isLoading) return;
     confirmingActionRef.current = true;
+    historyRequestRef.current++;
     setConfirmingToolId(toolCallId);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {

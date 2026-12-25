@@ -1,6 +1,24 @@
 export type DecisionStatus = 'PENDING' | 'EXECUTING' | 'EXECUTED' | 'REJECTED' | 'FAILED' | 'EXPIRED';
 const statuses = new Set<DecisionStatus>(['PENDING', 'EXECUTING', 'EXECUTED', 'REJECTED', 'FAILED', 'EXPIRED']);
 
+/** Older history pages may return pending proposals separately from their messages. */
+export function unlinkedActionCards<T extends { toolCallId: string }>(
+  messages: { pendingConfirmation?: any; widget?: any }[], pending: T[],
+): T[] {
+  const seen = new Set<string>();
+  for (const message of messages) {
+    const cards = message.pendingConfirmation ?? (message.widget?.type === 'action_card' ? message.widget.data : null);
+    for (const card of Array.isArray(cards) ? cards : [cards]) {
+      if (card?.toolCallId) seen.add(card.toolCallId);
+    }
+  }
+  return pending.filter(card => {
+    if (!card?.toolCallId || seen.has(card.toolCallId)) return false;
+    seen.add(card.toolCallId);
+    return true;
+  });
+}
+
 /** A decision always targets a server proposal. Never translate it into another chat command. */
 export async function submitActionDecision(
   request: (id: string, action: 'confirm' | 'cancel', edits?: Record<string, any>, reviewFingerprint?: string) => Promise<any>,

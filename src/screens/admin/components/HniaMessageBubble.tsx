@@ -763,25 +763,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default React.memo(HniaMessageBubble, (prev, next) => {
-  const prevCard = Array.isArray(prev.message.pendingConfirmation)
-    ? prev.message.pendingConfirmation[0]
-    : prev.message.pendingConfirmation;
-  const nextCard = Array.isArray(next.message.pendingConfirmation)
-    ? next.message.pendingConfirmation[0]
-    : next.message.pendingConfirmation;
-
-  return (
-    prev.message.id === next.message.id &&
-    prev.message.content === next.message.content &&
-    prev.message.isStreaming === next.message.isStreaming &&
-    prev.isCopied === next.isCopied &&
-    prev.isActionExecuting === next.isActionExecuting &&
-    prev.executingToolId === next.executingToolId &&
-    prev.message.widget === next.message.widget &&
-    prevCard?.status === nextCard?.status &&
-    prevCard?.toolCallId === nextCard?.toolCallId &&
-    prev.message.followUpSuggestions === next.message.followUpSuggestions &&
-    prev.message.imageUri === next.message.imageUri
-  );
-});
+export default React.memo(HniaMessageBubble);

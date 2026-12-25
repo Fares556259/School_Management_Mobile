@@ -40,3 +40,14 @@ it('keeps the exact receipt ID from the confirmed payment on the terminal card',
   const result = { actionStatus: 'EXECUTED', actionResult: { receiptId: 'receipt-exact' } };
   expect(applyActionDecision(messages, 'payment', result)[0].pendingConfirmation.receiptId).toBe('receipt-exact');
 });
+
+it('restores each orphaned proposal once without assigning it to an unrelated reply', () => {
+  const { unlinkedActionCards } = require('../actionConfirmation');
+  const cards = ['a', 'b', 'c', 'd'].map(toolCallId => ({ toolCallId }));
+  const messages = [
+    { content: 'Souhaitez-vous vérifier la liste ?' },
+    { pendingConfirmation: cards.slice(0, 2) },
+    { widget: { type: 'action_card', data: cards[2] } },
+  ];
+  expect(unlinkedActionCards(messages, [...cards, cards[3]])).toEqual([cards[3]]);
+});
